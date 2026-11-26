@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Come pensa una rete neurale — 0 o 1?</title>
+<script>window.__errors=[];window.addEventListener('error',function(e){window.__errors.push(String(e.message));});</script>
+<style>
+:root{
+  --bg:#0F172A; --panel:#141E33; --panel2:#1E293B; --line:#2A3A57; --ink:#F1F5F9; --muted:#94A3B8;
+  --blue:#2563EB; --blue2:#3B82F6; --amber:#F59E0B; --green:#22C55E; --red:#EF4444; --r:14px;
+}
+*{box-sizing:border-box}
+html{font-size:18px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Avenir Next","Segoe UI","Helvetica Neue",Helvetica,Arial,sans-serif;line-height:1.45;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1720px;margin:0 auto;padding:22px 26px 80px}
+h1{font-size:2.15rem;line-height:1.1;margin:0;letter-spacing:-.015em}
+h1 em{font-style:normal;color:var(--amber)}
+h2{font-size:1.35rem;margin:0 0 10px;letter-spacing:-.01em}
+h3{font-size:1.1rem;margin:0 0 8px}
+p{margin:0 0 10px}
+.muted{color:var(--muted)}
+.small{font-size:.85rem}
+header.top{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:18px}
+header.top .sub{color:var(--muted);font-size:1.05rem;margin-top:6px}
+.status{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);font-size:.9rem;color:var(--muted)}
+.status .dot{width:10px;height:10px;border-radius:50%;background:var(--amber)}
+.status.ok .dot{background:var(--green)}
+.main{display:grid;grid-template-columns:minmax(300px,400px) minmax(0,1fr) minmax(300px,370px);gap:18px;align-items:start}
+.col{display:flex;flex-direction:column;gap:18px;min-width:0}
+@media (max-width:1320px){
+  .main{grid-template-columns:minmax(300px,390px) minmax(0,1fr)}
+  .col-train{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+}
+@media (max-width:880px){
+  html{font-size:16px}
+  .main{grid-template-columns:1fr}
+  .col-train{grid-template-columns:1fr}
+  .wrap{padding:14px 12px 120px}
+}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;transition:box-shadow .3s,border-color .3s}
+.panel.hl{border-color:var(--amber);box-shadow:0 0 0 3px rgba(245,158,11,.35),0 0 40px rgba(245,158,11,.18)}
+.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.panel-head h2{margin:0}
+.btn{appearance:none;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:.95rem;font-weight:600;min-height:44px;padding:8px 14px;border-radius:10px;cursor:pointer;transition:background .15s,border-color .15s,transform .05s}
+.btn:hover{border-color:#46597d;background:#253350}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible,.seg button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.btn.primary{background:var(--blue);border-color:var(--blue)}
+.btn.primary:hover{background:#1d4fd0}
+.btn.amber{background:var(--amber);border-color:var(--amber);color:#1a1205}
+.btn.amber:hover{background:#e08e06}
+.btn.ghost{background:transparent}
+.btn.add0{border-color:var(--blue2);color:#BFD5FF}
+.btn.add1{border-color:var(--amber);color:#FCD9A0}
+.btn.running{background:var(--green);border-color:var(--green);color:#052e12}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row.stretch>*{flex:1 1 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel2)}
+.seg button{appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;font-size:.9rem;font-weight:600;min-height:42px;padding:6px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--blue);color:#fff}
+.seg.amb button[aria-pressed="true"]{background:var(--amber);color:#1a1205}
+label.ctl{display:block;font-size:.9rem;color:var(--muted);margin:12px 0 4px}
+label.ctl b{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--amber);height:28px}
+select{font:inherit;font-size:.95rem;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:6px 10px}
+/* disegno */
+#gridCv{width:100%;aspect-ratio:1/1;display:block;border-radius:10px;touch-action:none;cursor:crosshair;background:#0B1222}
+.tools{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+/* predizione */
+.guess{font-size:2.6rem;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.guess .d0{color:var(--blue2)} .guess .d1{color:var(--amber)}
+.guess-note{color:var(--muted);font-size:.95rem;min-height:1.4em}
+.bars{display:grid;grid-template-columns:auto 1fr auto;gap:8px 12px;align-items:center;margin-top:10px}
+.bars .lab{font-size:1.5rem;font-weight:700;width:1.4em;text-align:center}
+.bar{height:26px;border-radius:8px;background:#0B1222;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:50%;transition:width .25s}
+#bar0 i{background:var(--blue2)} #bar1 i{background:var(--amber)}
+.bars .pct{font-variant-numeric:tabular-nums;font-weight:700;min-width:3.6em;text-align:right;font-size:1.1rem}
+.predwrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px;align-items:center}
+@media (max-width:600px){.predwrap{grid-template-columns:1fr}}
+/* rete */
+#netCv{width:100%;height:clamp(420px,58vh,640px);display:block;border-radius:10px;background:#0B1222}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.82rem;color:var(--muted);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px;background:currentColor}
+.legend .lp{color:#7FAEFF}.legend .ln{color:#FF8A8A}.legend .la{color:var(--amber)}
+.legend .lp,.legend .ln,.legend .la{font-weight:600}
+/* training */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 6px}
+.stat{background:#0B1222;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.stat .k{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.stat .v{font-size:1.45rem;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .v.g{color:var(--green)} .stat .v.a{color:var(--amber)}
+#chartCv{width:100%;height:210px;display:block;border-radius:10px;background:#0B1222;margin-top:10px}
+#sampleCv{width:100%;display:block;border-radius:8px;background:#0B1222;margin-top:8px;image-rendering:pixelated}
+.warn{color:#FCA5A5;font-weight:600;font-size:.9rem;min-height:1.2em}
+/* galleria */
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+.nmap{appearance:none;background:#0B1222;border:1px solid var(--line);border-radius:10px;padding:6px;cursor:pointer;color:var(--ink);font:inherit;display:flex;flex-direction:column;gap:4px;align-items:stretch}
+.nmap:hover{border-color:var(--amber)}
+.nmap.sel{border-color:var(--amber);box-shadow:0 0 0 2px rgba(245,158,11,.4)}
+.nmap canvas{width:100%;aspect-ratio:1/1;image-rendering:pixelated;border-radius:4px;display:block}
+.nmap .nl{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted)}
+.nmap .ab{height:5px;background:#1b2740;border-radius:3px;overflow:hidden}
+.nmap .ab i{display:block;height:100%;background:var(--amber);width:0}
+.section-gap{margin-top:18px}
+/* editor */
+.drawer{position:fixed;top:0;right:0;height:100%;width:min(430px,100%);background:#111A2E;border-left:1px solid var(--line);box-shadow:-20px 0 60px rgba(0,0,0,.5);z-index:40;overflow-y:auto;padding:18px 20px 30px;transform:translateX(105%);transition:transform .25s ease}
+.drawer.open{transform:none}
+.drawer header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+#edCv{width:100%;aspect-ratio:1/1;display:block;border-radius:10px;touch-action:none;cursor:crosshair;background:#0B1222}
+.edlive{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.pop{position:fixed;z-index:45;background:#111A2E;border:1px solid var(--amber);border-radius:12px;padding:12px 14px;width:290px;box-shadow:0 20px 50px rgba(0,0,0,.5);display:none}
+.pop.open{display:block}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%) translateY(-120px);background:#0B1222;border:1px solid var(--line);border-radius:12px;padding:12px 18px;z-index:60;transition:transform .3s;font-weight:600;max-width:92vw}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast.ok{border-color:var(--green);color:#BBF7D0}.toast.ko{border-color:var(--amber);color:#FDE68A}
+/* passo-passo */
+.stepper{position:fixed;left:50%;bottom:16px;transform:translateX(-50%) translateY(140%);width:min(1040px,calc(100% - 24px));background:#111A2E;border:1px solid var(--amber);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.6);padding:16px 20px;z-index:35;transition:transform .3s}
+.stepper.open{transform:translateX(-50%)}
+.stdots{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.stdots span{font-size:.78rem;padding:4px 10px;border-radius:999px;background:var(--panel2);color:var(--muted);border:1px solid var(--line)}
+.stdots span.on{background:var(--amber);color:#1a1205;border-color:var(--amber);font-weight:700}
+.stdots span.done{color:var(--ink)}
+#stTitle{font-size:1.3rem;margin:0 0 4px}
+#stText{font-size:1.02rem;margin:0}
+#stText .f{font-family:"SF Mono",Menlo,Consolas,monospace;background:#0B1222;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.stctl{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+body.stepping{padding-bottom:230px}
+/* didattica */
+.learn{margin-top:28px}
+.learn h2{font-size:1.7rem}
+.lgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+@media (max-width:980px){.lgrid{grid-template-columns:minmax(0,1fr)}}
+.lcard{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 22px}
+.lcard .n{font-size:.8rem;font-weight:700;color:var(--amber);letter-spacing:.1em;text-transform:uppercase}
+.lcard h3{font-size:1.3rem;margin:4px 0 8px}
+.formula{font-family:"SF Mono",Menlo,Consolas,monospace;background:#0B1222;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0;font-size:1rem;overflow-x:auto;white-space:nowrap}
+.wide{grid-column:1/-1}
+.mount{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(240px,1fr);gap:20px;align-items:center}
+@media (max-width:780px){.mount{grid-template-columns:1fr}}
+.mount svg{width:100%;height:auto;display:block}
+.legend-k{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:8px}
+.legend-k b{color:var(--amber)}
+ul.exp{margin:6px 0 0;padding-left:1.2em}
+ul.exp li{margin:6px 0}
+footer{margin-top:30px;color:var(--muted);font-size:.85rem}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Come “pensa” una rete neurale: <em>0</em> o <em>1</em>?</h1>
+      <div class="sub">Disegna una cifra su una griglia di 16×16 pixel e guarda la rete decidere — poi allenala, rompila e aggiustala a mano.</div>
+    </div>
+    <div class="row">
+      <span id="status" class="status"><span class="dot"></span><span id="statusTxt">Avvio…</span></span>
+      <button id="btnStep" class="btn amber">▶ Modalità passo-passo</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <!-- COLONNA 1: DISEGNO -->
+    <div class="col">
+      <section class="panel" id="pDraw">
+        <div class="panel-head"><h2>1 · Disegna</h2><span class="muted small">tasto destro = gomma</span></div>
+        <canvas id="gridCv" aria-label="Griglia di disegno 16 per 16"></canvas>
+        <div class="tools">
+          <div class="row">
+            <div class="seg" role="group" aria-label="Strumento">
+              <button id="mPen" aria-pressed="true">✏️ Pennello</button>
+              <button id="mErase" aria-pressed="false">Gomma</button>
+            </div>
+            <div class="seg amb" role="group" aria-label="Spessore">
+              <button id="s1" aria-pressed="true">1 px</button>
+              <button id="s2" aria-pressed="false">2 px</button>
+            </div>
+            <button id="btnClear" class="btn">Pulisci</button>
+          </div>
+          <div class="row stretch">
+            <button id="ex0" class="btn ghost">Esempio di 0</button>
+            <button id="ex1" class="btn ghost">Esempio di 1</button>
+          </div>
+          <div>
+            <div class="muted small" style="margin-bottom:6px">Insegna alla rete il tuo modo di scrivere:</div>
+            <div class="row stretch">
+              <button id="add0" class="btn add0">Aggiungi come 0</button>
+              <button id="add1" class="btn add1">Aggiungi come 1</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- COLONNA 2: PREDIZIONE + RETE -->
+    <div class="col">
+      <section class="panel" id="pPred">
+        <div class="predwrap">
+          <div>
+            <div class="muted small">2 · La rete risponde</div>
+            <div class="guess" id="guess">Penso sia: …</div>
+            <div class="guess-note" id="guessNote"></div>
+          </div>
+          <div class="bars">
+            <span class="lab" style="color:var(--blue2)">0</span><div class="bar" id="bar0"><i></i></div><span class="pct" id="pct0">50%</span>
+            <span class="lab" style="color:var(--amber)">1</span><div class="bar" id="bar1"><i></i></div><span class="pct" id="pct1">50%</span>
+          </div>
+        </div>
+      </section>
+      <section class="panel" id="pNet">
+        <div class="panel-head"><h2>3 · Dentro la rete</h2><span class="muted small">clicca un neurone o una connessione per modificarla</span></div>
+        <canvas id="netCv" aria-label="Schema della rete neurale"></canvas>
+        <div class="legend">
+          <span class="lp">peso positivo</span><span class="ln">peso negativo</span><span class="la">neurone attivo</span>
+          <span style="color:var(--muted)">Spessore della linea = quanto conta il peso. Le miniature 16×16 sono le “mappe dei pesi”: ciò che ogni neurone cerca nell’immagine.</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- COLONNA 3: TRAINING -->
+    <div class="col col-train">
+      <section class="panel" id="pTrain">
+        <div class="panel-head"><h2>4 · Allenamento</h2></div>
+        <div class="stats">
+          <div class="stat"><div class="k">Epoche</div><div class="v" id="stEp">0</div></div>
+          <div class="stat"><div class="k">Accuratezza</div><div class="v g" id="stAcc">–</div></div>
+          <div class="stat"><div class="k">Loss</div><div class="v a" id="stLoss">–</div></div>
+        </div>
+        <div class="muted small" id="stTest">Accuratezza su esempi mai visti: –</div>
+        <div class="row stretch" style="margin-top:10px">
+          <button id="btnEpoch" class="btn primary">Allena 1 epoca</button>
+          <button id="btnRun" class="btn">▶ Allena (continuo)</button>
+        </div>
+        <div class="row stretch" style="margin-top:10px">
+          <button id="btnReset" class="btn">↺ Reset pesi casuali</button>
+        </div>
+        <div class="warn" id="warn"></div>
+        <canvas id="chartCv" aria-label="Grafico di loss e accuratezza"></canvas>
+        <div class="legend"><span class="la">loss (errore medio)</span><span style="color:var(--green);font-weight:600">accuratezza</span><span style="color:#86EFAC">- - esempi mai visti</span></div>
+      </section>
+      <section class="panel" id="pSet">
+        <h2>Impostazioni</h2>
+        <label class="ctl" for="lr">Learning rate (lunghezza del passo): <b id="lrV">0,05</b></label>
+        <input id="lr" type="range" min="0" max="100" step="1" value="57">
+        <label class="ctl" for="hid">Neuroni nascosti: <b id="hidV">16</b> <span class="small">(cambia = rete nuova)</span></label>
+        <input id="hid" type="range" min="4" max="32" step="1" value="16">
+        <label class="ctl" for="act">Funzione di attivazione</label>
+        <select id="act"><option value="relu">ReLU — max(0, z)</option><option value="sigmoid">Sigmoide — 1/(1+e⁻ᶻ)</option></select>
+        <label class="ctl">Dataset: <b id="dsInfo">–</b></label>
+        <canvas id="sampleCv" aria-label="Esempi dal dataset"></canvas>
+        <div class="row" style="margin-top:8px"><button id="btnSamples" class="btn ghost">Mostra altri esempi</button><button id="btnRegen" class="btn ghost">Nuovo dataset</button></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel section-gap">
+    <div class="panel-head"><h2>Cosa guarda ogni neurone</h2><span class="muted small">blu = “questo pixel mi accende”, rosso = “mi spegne”. Clicca per modificare.</span></div>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <!-- DIDATTICA -->
+  <section class="learn" id="learn">
+    <h2>Come funziona, in breve</h2>
+    <p class="muted" style="max-width:900px">Questa rete è piccolissima rispetto a quelle che riconoscono volti o scrivono testi, ma funziona con gli stessi principi. Tutto quello che vedi è calcolato qui, nel tuo browser, senza internet.</p>
+    <div class="lgrid">
+      <article class="lcard">
+        <div class="n">Passo 1</div>
+        <h3>Il neurone: somma pesata + bias + attivazione</h3>
+        <p>Ogni neurone riceve tanti numeri (qui: i 256 pixel, 1 = acceso, 0 = spento). Moltiplica ciascuno per un <b>peso</b>, somma tutto, aggiunge un numero fisso chiamato <b>bias</b> e infine passa il risultato in una <b>funzione di attivazione</b>, che decide quanto “accendersi”.</p>
+        <div class="formula">z = w₁·x₁ + w₂·x₂ + … + w₂₅₆·x₂₅₆ + b<br>a = f(z)</div>
+        <p class="muted">ReLU: f(z) = max(0, z) — sotto zero resta spento. Sigmoide: f(z) = 1/(1+e⁻ᶻ) — schiaccia tutto tra 0 e 1.</p>
+      </article>
+      <article class="lcard">
+        <div class="n">Passo 2</div>
+        <h3>I pesi: le manopole della rete</h3>
+        <p>Un peso <b style="color:#7FAEFF">positivo (blu)</b> dice: “se questo pixel è acceso, accenditi anche tu”. Un peso <b style="color:#FF8A8A">negativo (rosso)</b> dice: “se è acceso, spegniti”. Per questo la mappa dei pesi di un neurone mostra la <i>forma</i> che sta cercando.</p>
+        <p>Questa rete ha in tutto <b id="nParams">4.146</b> numeri regolabili. Le reti come ChatGPT ne hanno centinaia di miliardi.</p>
+        <p class="muted">Prova: clicca un neurone e dipingi dei pesi blu dove disegni di solito l’“1”.</p>
+      </article>
+      <article class="lcard">
+        <div class="n">Passo 3</div>
+        <h3>L’output e la loss: quanto sbaglia?</h3>
+        <p>I due neuroni di uscita danno un punteggio a “0” e a “1”. La funzione <b>softmax</b> li trasforma in probabilità che sommano a 100%.</p>
+        <p>La <b>loss</b> misura l’errore: è piccola se la rete dà alta probabilità alla risposta giusta, grande se è sicura della risposta sbagliata.</p>
+        <div class="formula">loss = −ln(probabilità della risposta giusta)</div>
+        <p class="muted">99% alla risposta giusta → loss 0,01 · 50% → 0,69 · 1% → 4,6</p>
+      </article>
+      <article class="lcard">
+        <div class="n">Passo 4</div>
+        <h3>Esperimenti da fare in classe</h3>
+        <ul class="exp">
+          <li>Premi <b>Reset pesi casuali</b>: la rete risponde a caso (circa 50%). Poi allenala e guarda la loss scendere.</li>
+          <li>Porta il learning rate al massimo: il passo è troppo lungo e la rete “impazzisce”.</li>
+          <li>Usa solo 4 neuroni nascosti: impara lo stesso? Quanto è sicura?</li>
+          <li>Disegna una lettera “A”: la rete risponde comunque 0 o 1. <b>Conosce solo ciò che le è stato insegnato.</b></li>
+          <li>Disegna un “1” storto o un “0” piccolo in un angolo: se sbaglia, aggiungilo al dataset e riallena.</li>
+        </ul>
+      </article>
+      <article class="lcard wide">
+        <div class="n">Passo 5</div>
+        <h3>Il training: scendere da una montagna nella nebbia</h3>
+        <div class="mount">
+          <div>
+            <p>Immagina di essere su una montagna avvolta da una nebbia fittissima e di dover arrivare a valle. Non vedi niente, ma senti sotto i piedi da che parte il terreno scende. Fai un passo in quella direzione, poi senti di nuovo, e ripeti. È la <b>discesa del gradiente</b>.</p>
+            <div class="legend-k">
+              <b>Altitudine</b><span>la loss (l’errore)</span>
+              <b>Posizione</b><span>i valori di tutti i pesi</span>
+              <b>Pendenza</b><span>il gradiente, calcolato all’indietro dall’uscita all’ingresso (<i>backpropagation</i>)</span>
+              <b>Passo</b><span>il learning rate: troppo lungo e salti avanti e indietro, troppo corto e non arrivi mai</span>
+              <b>Epoca</b><span>la rete ha visto una volta tutti gli esempi del dataset</span>
+            </div>
+          </div>
+          <svg viewBox="0 0 400 220" role="img" aria-label="Una pallina che scende in una valle">
+            <defs><linearGradient id="fog" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#94A3B8" stop-opacity=".25"/><stop offset="1" stop-color="#94A3B8" stop-opacity="0"/></linearGradient></defs>
+            <path d="M10 40 C 80 50, 110 190, 210 190 S 340 90, 390 60" fill="none" stroke="#3B82F6" stroke-width="4"/>
+            <rect x="0" y="0" width="400" height="120" fill="url(#fog)"/>
+            <text x="210" y="212" fill="#94A3B8" font-size="13" text-anchor="middle">loss minima</text>
+            <circle r="10" fill="#F59E0B">
+              <animateMotion dur="4s" repeatCount="indefinite" keyPoints="0;0.47;0.47" keyTimes="0;0.8;1" calcMode="spline" keySplines="0.3 0 0.4 1;0 0 1 1" path="M10 30 C 80 40, 110 180, 210 180 S 340 80, 390 50"/>
+            </circle>
+          </svg>
+        </div>
+      </article>
+    </div>
+  </section>
+  <footer>Rete neurale scritta a mano in JavaScript (256 → nascosto → 2, backpropagation + discesa del gradiente stocastica). Nessuna libreria, funziona offline.</footer>
+</div>
+
+<!-- Editor neurone -->
+<aside class="drawer" id="editor" aria-label="Modifica neurone">
+  <header><h2 style="margin:0">Neurone nascosto <span id="edIdx" style="color:var(--amber)">#1</span></h2><button class="btn" id="edClose" aria-label="Chiudi">✕</button></header>
+  <p class="muted small">Questa è la sua mappa dei pesi. Dipingi in <b style="color:#7FAEFF">blu</b> i pixel che devono accenderlo e in <b style="color:#FF8A8A">rosso</b> quelli che devono spegnerlo. I puntini bianchi sono il tuo disegno attuale.</p>
+  <canvas id="edCv"></canvas>
+  <div class="row" style="margin-top:10px">
+    <div class="seg" role="group" aria-label="Pennello pesi">
+      <button id="bPlus" aria-pressed="true">+ Positivo</button>
+      <button id="bMinus" aria-pressed="false">− Negativo</button>
+      <button id="bZero" aria-pressed="false">0 Azzera</button>
+    </div>
+  </div>
+  <label class="ctl" for="edInt">Intensità pennello: <b id="edIntV">0,30</b></label>
+  <input id="edInt" type="range" min="0.05" max="1.5" step="0.05" value="0.3">
+  <div class="row" style="margin-top:6px"><button class="btn ghost" id="edInvert">Inverti segni</button><button class="btn ghost" id="edClearW">Azzera mappa</button></div>
+  <label class="ctl" for="edBias">Bias (soglia): <b id="edBiasV">0</b></label>
+  <input id="edBias" type="range" min="-5" max="5" step="0.01" value="0">
+  <label class="ctl" for="edW0">Peso verso l’uscita “0”: <b id="edW0V">0</b></label>
+  <input id="edW0" type="range" min="-6" max="6" step="0.01" value="0">
+  <label class="ctl" for="edW1">Peso verso l’uscita “1”: <b id="edW1V">0</b></label>
+  <input id="edW1" type="range" min="-6" max="6" step="0.01" value="0">
+  <div class="edlive">
+    <div class="stat"><div class="k">Somma z</div><div class="v" id="edZ">0</div></div>
+    <div class="stat"><div class="k">Attivazione a</div><div class="v a" id="edA">0</div></div>
+  </div>
+  <p class="muted small" style="margin-top:12px">Le modifiche cambiano subito la risposta della rete. Se poi alleni, la rete correggerà di nuovo i pesi a modo suo.</p>
+</aside>
+
+<!-- Popover connessione -->
+<div class="pop" id="pop">
+  <div class="row" style="justify-content:space-between"><b id="popTitle">Connessione</b><button class="btn ghost" id="popClose" style="min-height:34px;padding:2px 10px">✕</button></div>
+  <label class="ctl" for="popW">Peso: <b id="popV">0</b></label>
+  <input id="popW" type="range" min="-6" max="6" step="0.01" value="0">
+  <div class="muted small">Positivo = questo neurone vota per la cifra. Negativo = vota contro.</div>
+</div>
+
+<!-- Passo-passo -->
+<div class="stepper" id="stepper" aria-live="polite">
+  <div class="stdots" id="stDots"></div>
+  <h3 id="stTitle"></h3>
+  <p id="stText"></p>
+  <div class="stctl">
+    <div class="row" id="stTarget">
+      <span class="muted small">La risposta giusta è:</span>
+      <div class="seg"><button id="t0" aria-pressed="false">0</button><button id="t1" aria-pressed="true">1</button></div>
+    </div>
+    <div class="row">
+      <button class="btn" id="stPrev">← Indietro</button>
+      <button class="btn amber" id="stNext">Avanti →</button>
+      <button class="btn ghost" id="stExit">Esci</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* ====================== utilità ====================== */
+const $ = s => document.querySelector(s);
+const clamp = (v,a,b) => v<a?a:(v>b?b:v);
+const rand = (a,b) => a + Math.random()*(b-a);
+const fmt = (v,d=2) => (isFinite(v)? v.toFixed(d) : '∞').replace('.', ',');
+const pctS = v => Math.round(v*100) + '%';
+const G = 16, NIN = 256;
+const DARK=[11,18,34], BLUE=[59,130,246], RED=[239,68,68], AMBER=[245,158,11], GREEN=[34,197,94], BLUEL=[147,197,253], REDL=[252,165,165];
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const rgb=(c,a=1)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
+function wColor(v){ // v in [-1,1]
+  const t=Math.min(1,Math.abs(v));
+  if(v>=0) return t<0.75? mix(DARK,BLUE,t/0.75) : mix(BLUE,BLUEL,(t-0.75)/0.25);
+  return t<0.75? mix(DARK,RED,t/0.75) : mix(RED,REDL,(t-0.75)/0.25);
+}
+const DPR = () => Math.min(window.devicePixelRatio||1, 2.5);
+function fitCanvas(cv){
+  const r=cv.getBoundingClientRect(), d=DPR();
+  const w=Math.max(1,Math.round(r.width*d)), h=Math.max(1,Math.round(r.height*d));
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  const ctx=cv.getContext('2d'); ctx.setTransform(d,0,0,d,0,0);
+  return {ctx,w:r.width,h:r.height};
+}
+function toast(msg,cls){const t=$('#toast');t.textContent=msg;t.className='toast show '+(cls||'');clearTimeout(toast._t);toast._t=setTimeout(()=>t.className='toast '+(cls||''),2600);}
+
+/* ====================== rete neurale ====================== */
+const net={H:16, act:'relu', W1:[], b1:null, W2:[], b2:null};
+let lr=0.05;
+function randn(){let u=0;while(!u)u=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random());}
+function initNet(){
+  const H=net.H, s1=Math.sqrt((net.act==='relu'?2:1)/NIN), s2=Math.sqrt(1/H);
+  net.W1=[]; for(let h=0;h<H;h++){const w=new Float64Array(NIN);for(let i=0;i<NIN;i++)w[i]=randn()*s1;net.W1.push(w);}
+  net.b1=new Float64Array(H).fill(net.act==='relu'?0.01:0);
+  net.W2=[0,1].map(()=>{const w=new Float64Array(H);for(let h=0;h<H;h++)w[h]=randn()*s2;return w;});
+  net.b2=new Float64Array(2);
+}
+function actF(z){return net.act==='relu'?(z>0?z:0):1/(1+Math.exp(-z));}
+function actD(z,a){return net.act==='relu'?(z>0?1:0):a*(1-a);}
+function forward(x){
+  const H=net.H, z1=new Float64Array(H), a1=new Float64Array(H);
+  for(let h=0;h<H;h++){const w=net.W1[h];let s=net.b1[h];for(let i=0;i<NIN;i++){const xi=x[i];if(xi)s+=w[i]*xi;}z1[h]=s;a1[h]=actF(s);}
+  const z2=new Float64Array(2);
+  for(let o=0;o<2;o++){let s=net.b2[o];const w=net.W2[o];for(let h=0;h<H;h++)s+=w[h]*a1[h];z2[o]=s;}
+  const m=Math.max(z2[0],z2[1]), e0=Math.exp(z2[0]-m), e1=Math.exp(z2[1]-m);
+  return {z1,a1,z2,p:[e0/(e0+e1),e1/(e0+e1)]};
+}
+// un passo di discesa del gradiente su un esempio (backpropagation)
+function trainExample(x,y,rate){
+  const f=forward(x), H=net.H;
+  const dz2=[f.p[0]-(y===0?1:0), f.p[1]-(y===1?1:0)];
+  for(let h=0;h<H;h++){
+    const da=net.W2[0][h]*dz2[0]+net.W2[1][h]*dz2[1];
+    const dz1=da*actD(f.z1[h],f.a1[h]);
+    net.W2[0][h]-=rate*dz2[0]*f.a1[h];
+    net.W2[1][h]-=rate*dz2[1]*f.a1[h];
+    if(dz1!==0){const w=net.W1[h], g=rate*dz1;for(let i=0;i<NIN;i++){const xi=x[i];if(xi)w[i]-=g*xi;}net.b1[h]-=g;}
+  }
+  net.b2[0]-=rate*dz2[0]; net.b2[1]-=rate*dz2[1];
+  return -Math.log(Math.max(f.p[y],1e-12));
+}
+function evaluate(set){
+  if(!set.length) return {loss:0,acc:0};
+  let L=0,ok=0;
+  for(const ex of set){const p=forward(ex.x).p;L+=-Math.log(Math.max(p[ex.y],1e-12));if((p[1]>p[0]?1:0)===ex.y)ok++;}
+  return {loss:L/set.length, acc:ok/set.length};
+}
+
+/* ====================== dataset sintetico ====================== */
+function rasterize(inside){
+  const g=new Float32Array(NIN), S=4;
+  for(let y=0;y<G;y++)for(let x=0;x<G;x++){
+    let c=0;
+    for(let sy=0;sy<S;sy++)for(let sx=0;sx<S;sx++)if(inside(x+(sx+.5)/S, y+(sy+.5)/S))c++;
+    g[y*G+x]=c/(S*S);
+  }
+  return g;
+}
+function distSeg(px,py,ax,ay,bx,by){
+  const dx=bx-ax, dy=by-ay, l2=dx*dx+dy*dy;
+  let t=l2?((px-ax)*dx+(py-ay)*dy)/l2:0; t=clamp(t,0,1);
+  const qx=ax+t*dx-px, qy=ay+t*dy-py; return Math.sqrt(qx*qx+qy*qy);
+}
+function finish(g){
+  const bin=Math.random()<0.65, thr=rand(0.3,0.5);
+  for(let i=0;i<NIN;i++){
+    let v=g[i];
+    if(bin) v=v>thr?1:0; else v=clamp(v*rand(0.8,1.15),0,1);
+    if(Math.random()<0.015) v=clamp(v+rand(0.4,1),0,1);   // rumore: pixel sporchi
+    if(v>0 && Math.random()<0.03) v=0;                    // rumore: pixel mancanti
+    g[i]=v;
+  }
+  return g;
+}
+function genZero(){
+  const ry=rand(3.6,6.9), rx=ry*rand(0.5,0.9), rot=rand(-0.4,0.4), t=rand(0.9,2.3);
+  const ex=Math.abs(rx*Math.cos(rot))+Math.abs(ry*Math.sin(rot))*0.6, ey=ry;
+  const cx=rand(Math.min(8,ex+0.8),Math.max(8,16-ex-0.8)), cy=rand(Math.min(8,ey+0.8),Math.max(8,16-ey-0.8));
+  const c=Math.cos(rot), s=Math.sin(rot);
+  return finish(rasterize((px,py)=>{
+    const dx=px-cx, dy=py-cy, u=dx*c+dy*s, v=-dx*s+dy*c;
+    const r=Math.sqrt((u/rx)**2+(v/ry)**2)+1e-9;
+    const gr=Math.sqrt((u/(rx*rx))**2+(v/(ry*ry))**2)/r+1e-9;
+    return Math.abs(r-1)/gr < t/2;
+  }));
+}
+function genOne(){
+  const t=rand(0.9,2.4), xc=rand(3.5,12.5), sl=rand(-2.6,2.6);
+  const top=rand(0.8,4.5), bot=rand(11.5,15.2);
+  const xt=clamp(xc+sl/2,1,15), xb=clamp(xc-sl/2,1,15);
+  const segs=[[xt,top,xb,bot]];
+  if(Math.random()<0.5){const L=rand(2,4.2),a=rand(0.4,0.9);segs.push([xt,top,xt-L*Math.cos(a),top+L*Math.sin(a)]);}
+  if(Math.random()<0.35){const w=rand(2.5,4);segs.push([xb-w,bot-0.3,xb+w,bot-0.3]);}
+  return finish(rasterize((px,py)=>segs.some(s=>distSeg(px,py,s[0],s[1],s[2],s[3])<t/2)));
+}
+const data={train:[],test:[],user:0};
+function makeDataset(nPer=500,nTest=150){
+  data.train=[];data.test=[];
+  for(let i=0;i<nPer;i++){data.train.push({x:genZero(),y:0});data.train.push({x:genOne(),y:1});}
+  for(let i=0;i<nTest;i++){data.test.push({x:genZero(),y:0});data.test.push({x:genOne(),y:1});}
+  data.user=0;
+}
+
+/* ====================== stato training ====================== */
+let epochs=0, history=[], training=false, ready=false;
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]];}return a;}
+function trainEpoch(){
+  const idx=shuffle([...data.train.keys()]);
+  for(const k of idx){const ex=data.train[k];trainExample(ex.x,ex.y,lr);}
+  epochs++; record();
+}
+function record(){
+  const e=evaluate(data.train), t=evaluate(data.test);
+  history.push({e:epochs,loss:e.loss,acc:e.acc,test:t.acc});
+  if(history.length>400) history.splice(1,1);
+}
+
+/* ====================== griglia di disegno ====================== */
+const grid=new Float32Array(NIN);
+let tool='pen', brush=1, painting=false, erasingStroke=false, lastCell=null;
+const gridCv=$('#gridCv');
+function drawGrid(){
+  const {ctx,w}=fitCanvas(gridCv), c=w/G;
+  ctx.fillStyle='#0B1222';ctx.fillRect(0,0,w,w);
+  const step=(stepPhase===1);
+  for(let y=0;y<G;y++)for(let x=0;x<G;x++){
+    const v=grid[y*G+x];
+    if(v>0){ctx.fillStyle=rgb(mix([30,41,59],step?[255,214,140]:[248,250,252],v));ctx.fillRect(x*c+1,y*c+1,c-2,c-2);}
+  }
+  ctx.strokeStyle='rgba(148,163,184,.13)';ctx.lineWidth=1;ctx.beginPath();
+  for(let i=1;i<G;i++){ctx.moveTo(i*c,0);ctx.lineTo(i*c,w);ctx.moveTo(0,i*c);ctx.lineTo(w,i*c);}
+  ctx.stroke();
+}
+function cellAt(e){const r=gridCv.getBoundingClientRect();return [clamp(Math.floor((e.clientX-r.left)/r.width*G),0,G-1),clamp(Math.floor((e.clientY-r.top)/r.height*G),0,G-1)];}
+function paintCell(cx,cy){
+  for(let dy=0;dy<brush;dy++)for(let dx=0;dx<brush;dx++){
+    const x=cx+dx, y=cy+dy; if(x<G&&y<G) grid[y*G+x]=erasingStroke?0:1;
+  }
+}
+function paintLine(a,b){ // Bresenham
+  let [x0,y0]=a; const [x1,y1]=b, dx=Math.abs(x1-x0), dy=-Math.abs(y1-y0), sx=x0<x1?1:-1, sy=y0<y1?1:-1; let err=dx+dy;
+  for(;;){paintCell(x0,y0);if(x0===x1&&y0===y1)break;const e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}
+}
+gridCv.addEventListener('contextmenu',e=>e.preventDefault());
+gridCv.addEventListener('pointerdown',e=>{
+  e.preventDefault(); gridCv.setPointerCapture(e.pointerId);
+  painting=true; erasingStroke=(e.button===2)||tool==='erase';
+  lastCell=cellAt(e); paintCell(...lastCell); gridChanged();
+});
+gridCv.addEventListener('pointermove',e=>{
+  if(!painting) return; const c=cellAt(e);
+  if(c[0]!==lastCell[0]||c[1]!==lastCell[1]){paintLine(lastCell,c);lastCell=c;gridChanged();}
+});
+['pointerup','pointercancel'].forEach(t=>gridCv.addEventListener(t,()=>{painting=false;}));
+function gridChanged(){drawGrid();updatePrediction(true);}
+function setGrid(arr){grid.set(arr);gridChanged();}
+function segPress(on,off){on.setAttribute('aria-pressed','true');off.forEach(b=>b.setAttribute('aria-pressed','false'));}
+$('#mPen').onclick=()=>{tool='pen';segPress($('#mPen'),[$('#mErase')]);};
+$('#mErase').onclick=()=>{tool='erase';segPress($('#mErase'),[$('#mPen')]);};
+$('#s1').onclick=()=>{brush=1;segPress($('#s1'),[$('#s2')]);};
+$('#s2').onclick=()=>{brush=2;segPress($('#s2'),[$('#s1')]);};
+$('#btnClear').onclick=()=>{grid.fill(0);gridChanged();};
+$('#ex0').onclick=()=>setGrid(genZero());
+$('#ex1').onclick=()=>setGrid(genOne());
+function addUser(y){
+  if(!grid.some(v=>v>0)){toast('Prima disegna qualcosa sulla griglia!','ko');return;}
+  const guess=lastF.p[1]>lastF.p[0]?1:0, x=Float32Array.from(grid);
+  for(let k=0;k<5;k++) data.train.push({x,y,user:true}); // pesa 5 volte: così la rete lo nota
+  data.user++; updateDsInfo();
+  toast(guess===y?`Aggiunto come ${y}. La rete aveva già indovinato ✓`:`Aggiunto come ${y}. La rete aveva detto ${guess}: allenala per correggerla!`, guess===y?'ok':'ko');
+}
+$('#add0').onclick=()=>addUser(0);
+$('#add1').onclick=()=>addUser(1);
+
+/* ====================== predizione ====================== */
+let lastF=null, pulseStart=-1e9; const PULSE=1000; let netDirty=true;
+function updatePrediction(pulse){
+  lastF=forward(grid);
+  const p=lastF.p, d=p[1]>p[0]?1:0, conf=p[d];
+  const empty=!grid.some(v=>v>0);
+  $('#guess').innerHTML=empty?'Disegna una cifra…':`Penso sia: <span class="d${d}">${d}</span> (${pctS(conf)})`;
+  $('#guessNote').textContent=empty?'(con la griglia vuota la rete tira a indovinare)':(conf<0.7?'…ma non ne sono per niente sicura':(conf<0.9?'abbastanza sicura':'molto sicura'));
+  $('#bar0 i').style.width=(p[0]*100)+'%'; $('#bar1 i').style.width=(p[1]*100)+'%';
+  $('#pct0').textContent=pctS(p[0]); $('#pct1').textContent=pctS(p[1]);
+  netDirty=true;
+  const now=performance.now();
+  if(pulse && now-pulseStart>PULSE*0.55) pulseStart=now;
+  if(edH!==null) refreshEditorLive();
+  if(stepPhase) renderStep();
+  updateGalleryAct();
+}
+
+/* ====================== mappe dei pesi (galleria) ====================== */
+let heat=[], deltaHeat=[], galleryBtns=[];
+function writeHeat(cv,arr){
+  const ctx=cv.getContext('2d'), img=ctx.createImageData(G,G);
+  let m=0; for(let i=0;i<NIN;i++)m=Math.max(m,Math.abs(arr[i])); m=m||1;
+  for(let i=0;i<NIN;i++){const c=wColor(arr[i]/m);img.data[i*4]=c[0];img.data[i*4+1]=c[1];img.data[i*4+2]=c[2];img.data[i*4+3]=255;}
+  ctx.putImageData(img,0,0);
+}
+function buildGallery(){
+  const g=$('#gallery'); g.innerHTML=''; heat=[]; galleryBtns=[]; deltaHeat=[];
+  for(let h=0;h<net.H;h++){
+    const b=document.createElement('button'); b.className='nmap'; b.title='Modifica il neurone #'+(h+1);
+    const cv=document.createElement('canvas'); cv.width=G; cv.height=G;
+    b.appendChild(cv);
+    b.insertAdjacentHTML('beforeend',`<div class="nl"><span>#${h+1}</span><span class="av">0</span></div><div class="ab"><i></i></div>`);
+    b.onclick=()=>openEditor(h);
+    g.appendChild(b); heat.push(cv); galleryBtns.push(b);
+    const dc=document.createElement('canvas'); dc.width=G; dc.height=G; deltaHeat.push(dc);
+  }
+  updateHeat();
+}
+function updateHeat(){for(let h=0;h<net.H;h++)writeHeat(heat[h],net.W1[h]);netDirty=true;}
+function actNorm(a){ if(net.act==='sigmoid') return a; let m=1; if(lastF) for(const v of lastF.a1) m=Math.max(m,v); return a/m; }
+function updateGalleryAct(){
+  if(!lastF||!galleryBtns.length) return;
+  for(let h=0;h<net.H&&h<galleryBtns.length;h++){
+    const b=galleryBtns[h]; b.querySelector('.av').textContent=fmt(lastF.a1[h],2);
+    b.querySelector('.ab i').style.width=(clamp(actNorm(lastF.a1[h]),0,1)*100)+'%';
+    b.classList.toggle('sel',edH===h);
+  }
+}
+
+/* ====================== disegno della rete ====================== */
+const netCv=$('#netCv'); let L=null, hoverConn=null, hoverNeuron=null;
+let stepPhase=0, stepTarget=1, stepFocus=0;
+const STEP_SETS={1:['input'],2:['input','in2hid','hidden'],3:['hidden'],4:['hidden','hid2out','output'],5:['output'],6:['in2hid','hidden','hid2out','output']};
+const vis=k=>!stepPhase||STEP_SETS[stepPhase].includes(k)?1:0.13;
+function drawNet(now){
+  const {ctx,w:W,h:Hc}=fitCanvas(netCv);
+  ctx.clearRect(0,0,W,Hc);
+  if(!lastF) return;
+  const f=lastF, H=net.H;
+  const t=now-pulseStart, pulsing=t>=0&&t<PULSE, ph=pulsing?t/PULSE:1;
+  const revealH=pulsing?clamp((ph-0.38)/0.15,0,1):1, revealO=pulsing?clamp((ph-0.85)/0.15,0,1):1;
+  // layout
+  const narrow=W<560;
+  const gsize=Math.min(Hc*0.5, W*(narrow?0.22:0.24)), gx=10, gy=(Hc-gsize)/2+8;
+  const two=H>16, rows=two?Math.ceil(H/2):H, top=40, bottom=Hc-12, sp=(bottom-top)/rows;
+  const rad=clamp(sp*0.34,4,13), thumb=clamp(sp*0.86,8,40);
+  const hx1=W*(narrow?0.5:0.5), hx2=hx1+thumb+rad*2+18;
+  const ox=W-(narrow?34:58), orad=clamp(W*0.035,18,32), oys=[Hc*0.38,Hc*0.66];
+  const nodes=[];
+  for(let h=0;h<H;h++){const col=two?h%2:0,row=two?Math.floor(h/2):h;const cx=col?hx2:hx1, cy=top+sp*(row+.5);
+    nodes.push({h,cx,cy,r:rad,tx:cx-rad-6-thumb,ty:cy-thumb/2,ts:thumb});}
+  L={nodes,ox,oys,orad,gx,gy,gsize};
+  // titoli
+  ctx.font='600 12px "Avenir Next","Segoe UI",sans-serif'; ctx.fillStyle='#94A3B8'; ctx.textAlign='left';
+  ctx.globalAlpha=vis('input'); ctx.fillText('INPUT · 256 pixel',gx,gy-10);
+  ctx.globalAlpha=vis('hidden'); ctx.textAlign='center'; ctx.fillText(`NASCOSTO · ${H} neuroni (${net.act==='relu'?'ReLU':'sigmoide'})`,(hx1+(two?hx2:hx1))/2-thumb/2,22);
+  ctx.globalAlpha=vis('output'); ctx.fillText('OUTPUT',ox,22); ctx.globalAlpha=1;
+  // griglia input
+  ctx.globalAlpha=vis('input');
+  const c=gsize/G; ctx.fillStyle='#0F172A'; ctx.fillRect(gx,gy,gsize,gsize);
+  for(let i=0;i<NIN;i++){const v=grid[i];if(v>0){ctx.fillStyle=rgb(mix([30,41,59],[248,250,252],v));ctx.fillRect(gx+(i%G)*c,gy+Math.floor(i/G)*c,c,c);}}
+  ctx.strokeStyle=stepPhase===1?'#F59E0B':'#334155'; ctx.lineWidth=stepPhase===1?3:1; ctx.strokeRect(gx,gy,gsize,gsize);
+  ctx.globalAlpha=1;
+  // input -> hidden (un fascio per neurone, colore = contributo totale dei pixel)
+  const contrib=new Float64Array(H); let mc=1e-9;
+  for(let h=0;h<H;h++){contrib[h]=f.z1[h]-net.b1[h];mc=Math.max(mc,Math.abs(contrib[h]));}
+  ctx.globalAlpha=vis('in2hid');
+  for(const n of nodes){
+    const v=contrib[n.h]/mc, sx=gx+gsize, sy=gy+gsize*(n.h+.5)/H, ex=n.tx-2, ey=n.cy;
+    ctx.strokeStyle=rgb(v>=0?BLUE:RED, 0.12+0.6*Math.abs(v)); ctx.lineWidth=0.6+3.2*Math.abs(v);
+    ctx.beginPath(); ctx.moveTo(sx,sy); ctx.bezierCurveTo(sx+(ex-sx)*0.5,sy,sx+(ex-sx)*0.5,ey,ex,ey); ctx.stroke();
+    if(pulsing&&ph<0.5&&Math.abs(v)>0.05){
+      const u=ph/0.5, mx=sx+(ex-sx)*0.5, b=(p0,p1,p2,p3)=>(1-u)**3*p0+3*(1-u)**2*u*p1+3*(1-u)*u*u*p2+u**3*p3;
+      ctx.fillStyle=rgb(AMBER,0.9); ctx.beginPath(); ctx.arc(b(sx,mx,mx,ex),b(sy,sy,ey,ey),1.5+2.5*Math.abs(v),0,7); ctx.fill();
+    }
+  }
+  ctx.globalAlpha=1;
+  // hidden -> output
+  let mw=1e-9; for(let o=0;o<2;o++)for(let h=0;h<H;h++)mw=Math.max(mw,Math.abs(net.W2[o][h]));
+  ctx.globalAlpha=vis('hid2out');
+  for(const n of nodes)for(let o=0;o<2;o++){
+    const w=net.W2[o][n.h], v=w/mw, hov=hoverConn&&hoverConn.h===n.h&&hoverConn.o===o;
+    const x0=n.cx+n.r, y0=n.cy, x1=ox-orad, y1=oys[o];
+    if(hov){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=0.8+6*Math.abs(v)+4;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();}
+    ctx.strokeStyle=rgb(v>=0?BLUE:RED,0.25+0.65*Math.abs(v)); ctx.lineWidth=0.8+6*Math.abs(v);
+    ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+    if(pulsing&&ph>=0.5&&ph<0.92){
+      const sig=Math.abs(actNorm(f.a1[n.h])*v); if(sig>0.03){
+        const u=(ph-0.5)/0.42; ctx.fillStyle=rgb(AMBER,0.95);
+        ctx.beginPath(); ctx.arc(x0+(x1-x0)*u,y0+(y1-y0)*u,1.5+3.5*Math.min(1,sig*1.5),0,7); ctx.fill();
+      }
+    }
+  }
+  ctx.globalAlpha=1;
+  // neuroni nascosti + miniature
+  ctx.imageSmoothingEnabled=false;
+  for(const n of nodes){
+    ctx.globalAlpha=vis('hidden');
+    const src=(stepPhase===6&&deltaHeat[n.h])?deltaHeat[n.h]:heat[n.h];
+    if(src) ctx.drawImage(src,n.tx,n.ty,n.ts,n.ts);
+    ctx.strokeStyle=(edH===n.h||hoverNeuron===n.h)?'#F59E0B':(stepPhase===6?'#22C55E':'#334155'); ctx.lineWidth=(edH===n.h||hoverNeuron===n.h)?2:1;
+    ctx.strokeRect(n.tx-.5,n.ty-.5,n.ts+1,n.ts+1);
+    const a=clamp(actNorm(f.a1[n.h]),0,1)*revealH;
+    ctx.fillStyle=rgb(mix([30,41,59],AMBER,a)); ctx.beginPath(); ctx.arc(n.cx,n.cy,n.r,0,7); ctx.fill();
+    if(a>0.5){ctx.shadowColor='rgba(245,158,11,.8)';ctx.shadowBlur=12*a;ctx.fill();ctx.shadowBlur=0;}
+    ctx.strokeStyle=(stepPhase===2||stepPhase===3)&&n.h===stepFocus?'#fff':(edH===n.h?'#F59E0B':'#475569'); ctx.lineWidth=(stepPhase===2||stepPhase===3)&&n.h===stepFocus?3:1.2; ctx.stroke();
+    if((stepPhase===2||stepPhase===3)&&sp>=16){
+      ctx.font='600 11px "SF Mono",Menlo,monospace'; ctx.textAlign='left'; ctx.fillStyle=n.h===stepFocus?'#fff':'#94A3B8';
+      const lbl=stepPhase===2?'z='+fmt(f.z1[n.h],1):'a='+fmt(f.a1[n.h],2);
+      ctx.fillText(lbl,n.cx+n.r+4,n.cy-n.r+1);
+    }
+  }
+  ctx.globalAlpha=1;
+  // output
+  ctx.globalAlpha=vis('output');
+  const win=f.p[1]>f.p[0]?1:0;
+  for(let o=0;o<2;o++){
+    const y=oys[o], p=f.p[o]*revealO, col=o?AMBER:BLUE;
+    ctx.fillStyle=rgb(mix([30,41,59],col,p)); ctx.beginPath(); ctx.arc(ox,y,orad,0,7); ctx.fill();
+    if(o===win&&revealO>0.9){ctx.shadowColor=rgb(col,.9);ctx.shadowBlur=22;ctx.fill();ctx.shadowBlur=0;}
+    ctx.strokeStyle=o===win?'#fff':'#475569'; ctx.lineWidth=o===win?2.5:1.2; ctx.stroke();
+    ctx.fillStyle=p>0.55?'#0B1222':'#F1F5F9'; ctx.font=`700 ${Math.round(orad*1.05)}px "Avenir Next","Segoe UI",sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(String(o),ox,y+1); ctx.textBaseline='alphabetic';
+    ctx.fillStyle='#F1F5F9'; ctx.font='700 15px "Avenir Next","Segoe UI",sans-serif'; ctx.fillText(pctS(f.p[o]),ox,y+orad+20);
+    if(stepPhase===5&&o===stepTarget){ctx.setLineDash([6,5]);ctx.strokeStyle='#22C55E';ctx.lineWidth=3;ctx.beginPath();ctx.arc(ox,y,orad+9,0,7);ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle='#22C55E';ctx.font='700 13px "Avenir Next","Segoe UI",sans-serif';ctx.fillText('giusta',ox,y-orad-14);}
+  }
+  ctx.globalAlpha=1;
+}
+function hitNet(e){
+  if(!L) return null;
+  const r=netCv.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top;
+  for(const n of L.nodes){
+    if((x-n.cx)**2+(y-n.cy)**2<=(n.r+4)**2) return {type:'n',h:n.h};
+    if(x>=n.tx-2&&x<=n.tx+n.ts+2&&y>=n.ty-2&&y<=n.ty+n.ts+2) return {type:'n',h:n.h};
+  }
+  let best=null,bd=7;
+  for(const n of L.nodes)for(let o=0;o<2;o++){
+    const d=distSeg(x,y,n.cx+n.r,n.cy,L.ox-L.orad,L.oys[o]); if(d<bd){bd=d;best={type:'c',h:n.h,o};}
+  }
+  return best;
+}
+netCv.addEventListener('pointermove',e=>{
+  const hit=hitNet(e);
+  const hc=hit&&hit.type==='c'?hit:null, hn=hit&&hit.type==='n'?hit.h:null;
+  if((hc?hc.h+'_'+hc.o:'')!==(hoverConn?hoverConn.h+'_'+hoverConn.o:'')||hn!==hoverNeuron){hoverConn=hc;hoverNeuron=hn;netDirty=true;}
+  netCv.style.cursor=hit?'pointer':'default';
+});
+netCv.addEventListener('pointerleave',()=>{hoverConn=null;hoverNeuron=null;netDirty=true;});
+netCv.addEventListener('click',e=>{
+  const hit=hitNet(e); if(!hit) return;
+  if(hit.type==='n') openEditor(hit.h); else openPop(hit.h,hit.o,e.clientX,e.clientY);
+});
+
+/* ====================== grafico ====================== */
+const chartCv=$('#chartCv');
+function drawChart(){
+  const {ctx,w,h}=fitCanvas(chartCv);
+  ctx.clearRect(0,0,w,h);
+  const pl=38,pr=40,pt=12,pb=24, cw=w-pl-pr, ch=h-pt-pb;
+  ctx.strokeStyle='rgba(148,163,184,.15)';ctx.lineWidth=1;ctx.font='11px "Avenir Next","Segoe UI",sans-serif';ctx.fillStyle='#94A3B8';
+  for(let i=0;i<=4;i++){const y=pt+ch*i/4;ctx.beginPath();ctx.moveTo(pl,y);ctx.lineTo(pl+cw,y);ctx.stroke();
+    ctx.textAlign='left';ctx.fillText((100-25*i)+'%',pl+cw+6,y+4);}
+  if(history.length<1){ctx.textAlign='center';ctx.fillText('Nessun dato',w/2,h/2);return;}
+  const n=history.length, maxE=Math.max(1,history[n-1].e), minE=history[0].e;
+  let maxL=0.1; for(const p of history)if(isFinite(p.loss))maxL=Math.max(maxL,p.loss); maxL=Math.min(maxL,5);
+  ctx.textAlign='right'; for(let i=0;i<=4;i++){ctx.fillText(fmt(maxL*(1-i/4),2),pl-6,pt+ch*i/4+4);}
+  ctx.textAlign='center'; ctx.fillText('epoca '+maxE,pl+cw,h-6); ctx.fillText(String(minE),pl,h-6);
+  const X=e=>pl+cw*(maxE===minE?1:(e-minE)/(maxE-minE));
+  const line=(key,col,scale,dash)=>{ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.setLineDash(dash||[]);ctx.beginPath();
+    history.forEach((p,i)=>{const v=isFinite(p[key])?p[key]:maxL;const y=pt+ch*(1-clamp(v/scale,0,1));i?ctx.lineTo(X(p.e),y):ctx.moveTo(X(p.e),y);});ctx.stroke();ctx.setLineDash([]);};
+  line('test','#86EFAC',1,[5,4]); line('acc','#22C55E',1); line('loss','#F59E0B',maxL);
+}
+function updateStats(){
+  const last=history[history.length-1];
+  $('#stEp').textContent=epochs;
+  $('#stAcc').textContent=last?pctS(last.acc):'–';
+  $('#stLoss').textContent=last?fmt(last.loss,3):'–';
+  $('#stTest').textContent='Accuratezza su esempi mai visti: '+(last?pctS(last.test):'–');
+  const bad=!last||!isFinite(last.loss)||net.W2[0].some(v=>!isFinite(v));
+  $('#warn').textContent=(last&&bad)?'La rete è “esplosa” (learning rate troppo alto?): premi Reset pesi casuali.':'';
+}
+function afterTrain(){updateHeat();updatePrediction(false);updateStats();drawChart();if(edH!==null)drawEditor();}
+
+/* ====================== controlli training ====================== */
+$('#btnEpoch').onclick=()=>{trainEpoch();afterTrain();};
+function setRunning(r){training=r;const b=$('#btnRun');b.textContent=r?'⏸ Pausa':'▶ Allena (continuo)';b.classList.toggle('running',r);}
+$('#btnRun').onclick=()=>setRunning(!training);
+function resetNet(msg){
+  initNet(); epochs=0; history=[]; record(); buildGallery(); afterTrain(); updateParams();
+  if(msg) toast(msg,'ko');
+}
+$('#btnReset').onclick=()=>{setRunning(false);resetNet('Pesi casuali: ora la rete tira a indovinare. Prova a disegnare!');setStatus('Rete non allenata',false);};
+function lrFromSlider(v){return Math.pow(10,-3+3*v/100);}
+$('#lr').oninput=e=>{lr=lrFromSlider(+e.target.value);$('#lrV').textContent=fmt(lr,lr<0.01?4:3);};
+$('#hid').oninput=e=>{$('#hidV').textContent=e.target.value;};
+$('#hid').onchange=e=>{net.H=+e.target.value;closeEditor();closePop();setRunning(false);resetNet(`Nuova rete con ${net.H} neuroni nascosti: allenala!`);setStatus('Rete non allenata',false);};
+$('#act').onchange=e=>{net.act=e.target.value;closeEditor();closePop();setRunning(false);resetNet(`Attivazione ${net.act==='relu'?'ReLU':'sigmoide'}: rete nuova, allenala!`);setStatus('Rete non allenata',false);};
+function updateDsInfo(){const z=data.train.filter(e=>!e.user&&e.y===0).length, o=data.train.filter(e=>!e.user&&e.y===1).length;
+  $('#dsInfo').textContent=`${z} zeri + ${o} uni${data.user?` + ${data.user} tuoi`:''}`;}
+function updateParams(){$('#nParams').textContent=(NIN*net.H+net.H+net.H*2+2).toLocaleString('it-IT');}
+const sampleCv=$('#sampleCv');
+function drawSamples(){
+  const n=12, cols=6, {ctx,w}=(()=>{sampleCv.style.height=(sampleCv.getBoundingClientRect().width/cols*2+4)+'px';return fitCanvas(sampleCv);})();
+  const cell=w/cols; ctx.clearRect(0,0,w,cell*2+4);
+  for(let k=0;k<n;k++){
+    const ex=data.train[(Math.random()*data.train.length)|0], ox=(k%cols)*cell, oy=Math.floor(k/cols)*cell, px=(cell-6)/G;
+    for(let i=0;i<NIN;i++){const v=ex.x[i];if(v>0){ctx.fillStyle=rgb(mix([30,41,59],ex.y?AMBER:BLUEL,v));ctx.fillRect(ox+3+(i%G)*px,oy+3+Math.floor(i/G)*px,px+.3,px+.3);}}
+    ctx.strokeStyle='#26344f';ctx.strokeRect(ox+2.5,oy+2.5,cell-5,cell-5);
+  }
+}
+$('#btnSamples').onclick=drawSamples;
+$('#btnRegen').onclick=()=>{makeDataset();updateDsInfo();drawSamples();history=[];record();updateStats();drawChart();toast('Nuovo dataset generato (i tuoi esempi sono stati rimossi).','ok');};
+
+/* ====================== editor neurone ====================== */
+let edH=null, edBrush=1;
+const edCv=$('#edCv');
+function openEditor(h){closePop();edH=h;$('#editor').classList.add('open');$('#edIdx').textContent='#'+(h+1);syncEditorSliders();drawEditor();refreshEditorLive();updateGalleryAct();netDirty=true;}
+function closeEditor(){edH=null;$('#editor').classList.remove('open');updateGalleryAct();netDirty=true;}
+$('#edClose').onclick=closeEditor;
+function setRangeFor(inp,v,base){const m=Math.max(base,Math.ceil(Math.abs(v)));inp.min=-m;inp.max=m;inp.value=v;}
+function syncEditorSliders(){
+  if(edH===null)return;
+  setRangeFor($('#edBias'),net.b1[edH],3); $('#edBiasV').textContent=fmt(net.b1[edH]);
+  setRangeFor($('#edW0'),net.W2[0][edH],4); $('#edW0V').textContent=fmt(net.W2[0][edH]);
+  setRangeFor($('#edW1'),net.W2[1][edH],4); $('#edW1V').textContent=fmt(net.W2[1][edH]);
+}
+function drawEditor(){
+  if(edH===null)return;
+  const {ctx,w}=fitCanvas(edCv), c=w/G, wv=net.W1[edH];
+  let m=0.3; for(const v of wv)m=Math.max(m,Math.abs(v));
+  for(let i=0;i<NIN;i++){ctx.fillStyle=rgb(wColor(wv[i]/m));ctx.fillRect((i%G)*c,Math.floor(i/G)*c,c+.5,c+.5);}
+  ctx.strokeStyle='rgba(15,23,42,.55)';ctx.lineWidth=1;ctx.beginPath();
+  for(let i=1;i<G;i++){ctx.moveTo(i*c,0);ctx.lineTo(i*c,w);ctx.moveTo(0,i*c);ctx.lineTo(w,i*c);}ctx.stroke();
+  ctx.fillStyle='rgba(255,255,255,.9)';
+  for(let i=0;i<NIN;i++)if(grid[i]>0){ctx.beginPath();ctx.arc((i%G+.5)*c,(Math.floor(i/G)+.5)*c,c*0.13*grid[i]+1,0,7);ctx.fill();}
+}
+function refreshEditorLive(){if(edH===null||!lastF)return;$('#edZ').textContent=fmt(lastF.z1[edH]);$('#edA').textContent=fmt(lastF.a1[edH]);}
+function weightsEdited(){writeHeat(heat[edH],net.W1[edH]);drawEditor();updatePrediction(true);}
+let edPainting=false, edVisited=null;
+function edPaint(e){
+  const r=edCv.getBoundingClientRect(), x=clamp(Math.floor((e.clientX-r.left)/r.width*G),0,G-1), y=clamp(Math.floor((e.clientY-r.top)/r.height*G),0,G-1), i=y*G+x;
+  if(edVisited.has(i))return; edVisited.add(i);
+  const amt=+$('#edInt').value, w=net.W1[edH];
+  if(edBrush===0) w[i]=0; else w[i]=clamp(w[i]+edBrush*amt,-6,6);
+  weightsEdited();
+}
+edCv.addEventListener('contextmenu',e=>e.preventDefault());
+edCv.addEventListener('pointerdown',e=>{if(edH===null)return;e.preventDefault();edCv.setPointerCapture(e.pointerId);edPainting=true;edVisited=new Set();edPaint(e);});
+edCv.addEventListener('pointermove',e=>{if(edPainting)edPaint(e);});
+['pointerup','pointercancel'].forEach(t=>edCv.addEventListener(t,()=>{edPainting=false;}));
+$('#bPlus').onclick=()=>{edBrush=1;segPress($('#bPlus'),[$('#bMinus'),$('#bZero')]);};
+$('#bMinus').onclick=()=>{edBrush=-1;segPress($('#bMinus'),[$('#bPlus'),$('#bZero')]);};
+$('#bZero').onclick=()=>{edBrush=0;segPress($('#bZero'),[$('#bPlus'),$('#bMinus')]);};
+$('#edInt').oninput=e=>$('#edIntV').textContent=fmt(+e.target.value);
+$('#edInvert').onclick=()=>{const w=net.W1[edH];for(let i=0;i<NIN;i++)w[i]=-w[i];weightsEdited();};
+$('#edClearW').onclick=()=>{net.W1[edH].fill(0);weightsEdited();};
+$('#edBias').oninput=e=>{net.b1[edH]=+e.target.value;$('#edBiasV').textContent=fmt(net.b1[edH]);updatePrediction(true);};
+$('#edW0').oninput=e=>{net.W2[0][edH]=+e.target.value;$('#edW0V').textContent=fmt(net.W2[0][edH]);updatePrediction(true);};
+$('#edW1').oninput=e=>{net.W2[1][edH]=+e.target.value;$('#edW1V').textContent=fmt(net.W2[1][edH]);updatePrediction(true);};
+
+/* ====================== popover connessione ====================== */
+let popC=null;
+function openPop(h,o,x,y){
+  popC={h,o}; const p=$('#pop'); p.classList.add('open');
+  p.style.left=clamp(x-145,8,window.innerWidth-300)+'px'; p.style.top=clamp(y+14,8,window.innerHeight-170)+'px';
+  $('#popTitle').textContent=`Neurone #${h+1} → uscita “${o}”`;
+  setRangeFor($('#popW'),net.W2[o][h],4); $('#popV').textContent=fmt(net.W2[o][h]);
+}
+function closePop(){popC=null;$('#pop').classList.remove('open');}
+$('#popClose').onclick=closePop;
+$('#popW').oninput=e=>{if(!popC)return;net.W2[popC.o][popC.h]=+e.target.value;$('#popV').textContent=fmt(+e.target.value);if(edH===popC.h)syncEditorSliders();updatePrediction(true);};
+document.addEventListener('pointerdown',e=>{if(popC&&!$('#pop').contains(e.target)&&e.target!==netCv)closePop();});
+
+/* ====================== modalità passo-passo ====================== */
+const STEPS=['Input','Somma pesata','Attivazione','Output','Errore','Correzione pesi'];
+let stepBackup=null, stepBefore=null;
+function startSteps(){
+  setRunning(false); closeEditor(); closePop();
+  if(!grid.some(v=>v>0)){ setGrid(Math.random()<0.5?genZero():genOne()); toast('Griglia vuota: ho caricato un esempio dal dataset.','ok'); }
+  stepTarget=lastF.p[1]>lastF.p[0]?1:0; setTarget(stepTarget);
+  stepPhase=1; document.body.classList.add('stepping'); $('#stepper').classList.add('open'); renderStep(); drawGrid();
+}
+function exitSteps(){stepPhase=0;stepBackup=null;document.body.classList.remove('stepping');$('#stepper').classList.remove('open');['#pDraw','#pPred','#pNet'].forEach(s=>$(s).classList.remove('hl'));drawGrid();updateHeat();netDirty=true;}
+function setTarget(t){stepTarget=t;segPress($(t?'#t1':'#t0'),[$(t?'#t0':'#t1')]);if(stepPhase)renderStep();netDirty=true;}
+$('#t0').onclick=()=>{if(stepPhase===6)return;setTarget(0);};
+$('#t1').onclick=()=>{if(stepPhase===6)return;setTarget(1);};
+function goStep(n){
+  if(stepPhase===6&&n<6&&stepBackup){ // annulla la correzione tornando indietro
+    net.W1=stepBackup.W1;net.b1=stepBackup.b1;net.W2=stepBackup.W2;net.b2=stepBackup.b2;stepBackup=null;updateHeat();
+  }
+  if(n===6&&stepPhase!==6){
+    stepBackup={W1:net.W1.map(w=>w.slice()),b1:net.b1.slice(),W2:net.W2.map(w=>w.slice()),b2:net.b2.slice()};
+    stepBefore=lastF.p[stepTarget];
+    trainExample(grid,stepTarget,Math.max(lr,0.1));
+    for(let h=0;h<net.H;h++){const d=new Float64Array(NIN);for(let i=0;i<NIN;i++)d[i]=net.W1[h][i]-stepBackup.W1[h][i];writeHeat(deltaHeat[h],d);}
+    updateHeat();
+  }
+  stepPhase=n; updatePrediction(n>=4); drawGrid();
+}
+$('#stNext').onclick=()=>{if(stepPhase<6)goStep(stepPhase+1);else exitSteps();};
+$('#stPrev').onclick=()=>{if(stepPhase>1)goStep(stepPhase-1);};
+$('#stExit').onclick=exitSteps;
+$('#btnStep').onclick=()=>stepPhase?exitSteps():startSteps();
+function renderStep(){
+  const f=lastF, H=net.H;
+  let k=0; for(let h=1;h<H;h++)if(f.a1[h]>f.a1[k])k=h; stepFocus=k;
+  const lit=grid.reduce((s,v)=>s+(v>0?1:0),0), win=f.p[1]>f.p[0]?1:0;
+  const dots=$('#stDots'); dots.innerHTML=STEPS.map((s,i)=>`<span class="${i+1===stepPhase?'on':(i+1<stepPhase?'done':'')}">${i+1}. ${s}</span>`).join('');
+  $('#stTitle').textContent=`${stepPhase}. ${STEPS[stepPhase-1]}`;
+  const sum=f.z1[k]-net.b1[k], loss=-Math.log(Math.max(f.p[stepTarget],1e-12));
+  const T={
+    1:`La rete “vede” il disegno come <b>256 numeri</b>: 1 dove il pixel è acceso, 0 dove è spento. Qui ci sono <b>${lit}</b> pixel accesi. Non vede una forma: vede solo una lista di numeri.`,
+    2:`Ogni neurone nascosto moltiplica ogni pixel per il suo peso e somma tutto, poi aggiunge il bias. Per il neurone <b>#${k+1}</b> (evidenziato in bianco): <span class="f">Σ peso×pixel = ${fmt(sum)}</span> + <span class="f">bias ${fmt(net.b1[k])}</span> = <span class="f">z = ${fmt(f.z1[k])}</span>`,
+    3:`La funzione di attivazione decide quanto il neurone si “accende”. ${net.act==='relu'?'Con ReLU: se z è negativo diventa 0, altrimenti resta uguale.':'Con la sigmoide: z viene schiacciato tra 0 e 1.'} Neurone #${k+1}: <span class="f">a = f(${fmt(f.z1[k])}) = ${fmt(f.a1[k])}</span>. Più è arancione, più è acceso.`,
+    4:`I neuroni accesi “votano” per 0 o per 1 attraverso i pesi verso l’uscita (blu = a favore, rosso = contro). Punteggi: <span class="f">0 → ${fmt(f.z2[0])}</span> <span class="f">1 → ${fmt(f.z2[1])}</span>. La softmax li trasforma in probabilità: <b>${pctS(f.p[0])}</b> per 0 e <b>${pctS(f.p[1])}</b> per 1. Risposta: <b>${win}</b>.`,
+    5:`Ora confrontiamo con la risposta giusta (<b>${stepTarget}</b>, scegli qui sotto). La rete le ha dato <b>${pctS(f.p[stepTarget])}</b>, quindi l’errore è <span class="f">loss = −ln(${fmt(f.p[stepTarget],3)}) = ${fmt(loss,3)}</span>. ${loss<0.1?'Errore piccolo: la rete ha fatto un buon lavoro.':(loss<0.7?'Errore medio: si può migliorare.':'Errore grande: la rete si è sbagliata!')}`,
+    6:`La backpropagation calcola, per ogni peso, in che direzione cambiarlo per ridurre l’errore, e lo sposta di un piccolo passo: <span class="f">peso ← peso − passo × pendenza</span>. Le miniature ora mostrano <b>quanto è cambiato</b> ogni peso (solo i pixel accesi cambiano!). Probabilità della risposta giusta: <b>${pctS(stepBefore??f.p[stepTarget])} → ${pctS(f.p[stepTarget])}</b>. Ripetendo questo migliaia di volte, la rete impara.`
+  };
+  $('#stText').innerHTML=T[stepPhase];
+  $('#stTarget').style.visibility=stepPhase>=5?'visible':'hidden';
+  $('#stPrev').disabled=stepPhase===1;
+  $('#stNext').textContent=stepPhase===6?'Fine ✓':'Avanti →';
+  $('#pDraw').classList.toggle('hl',stepPhase===1);
+  $('#pPred').classList.toggle('hl',stepPhase===4||stepPhase===5);
+  $('#pNet').classList.toggle('hl',stepPhase>=2&&stepPhase<=4||stepPhase===6);
+  netDirty=true;
+}
+
+/* ====================== ciclo principale + avvio ====================== */
+function setStatus(t,ok){$('#statusTxt').textContent=t;$('#status').classList.toggle('ok',!!ok);}
+function loop(now){
+  if(training){trainEpoch();afterTrain();setStatus(`Allenamento… epoca ${epochs}`,true);}
+  if(netDirty||now-pulseStart<PULSE+50||painting){drawNet(now);netDirty=false;}
+  requestAnimationFrame(loop);
+}
+let resizeT;
+window.addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{drawGrid();drawChart();drawSamples();drawEditor();netDirty=true;},80);});
+function boot(){
+  makeDataset(); initNet(); buildGallery(); record(); updateDsInfo(); updateParams();
+  $('#lr').value=Math.round((Math.log10(lr)+3)/3*100); $('#lrV').textContent=fmt(lr,3);
+  drawGrid(); drawSamples(); updatePrediction(false); updateStats(); drawChart();
+  requestAnimationFrame(loop);
+  const PRE=30; setStatus('Pre-allenamento… 0/'+PRE,false);
+  (function step(){
+    trainEpoch(); afterTrain(); setStatus(`Pre-allenamento… ${epochs}/${PRE}`,false);
+    if(epochs<PRE) setTimeout(step,0);
+    else { ready=true; const l=history[history.length-1]; setStatus(`Pronta ✓ ${pctS(l.acc)} di risposte giuste`,true);
+      setGrid(genOne()); }
+  })();
+}
+// interfaccia per test automatici
+window.reteApp={net,data,grid,get history(){return history;},get epochs(){return epochs;},get ready(){return ready;},
+  forward,evaluate,trainEpoch,setGrid,genZero,genOne,predict:()=>lastF.p.slice()};
+boot();
+</script>
+</body>
+</html>
